@@ -18,12 +18,34 @@ services:
     container_name: iow-target
     restart: on-failure          # a crash on start becomes a restart loop the Observer can see
     ports:
-      - "8000:8000"
+      - "${TARGET_PORT:-8000}:8000"  # override with TARGET_PORT=xxxx make up
     volumes:
       - target-src:/app
     depends_on:
       target-init:
         condition: service_completed_successfully
+
+  # The agent: Observer (P1), Analyst (P2), Wisdom Loop (P3) and the dashboard, in one process.
+  # SECURITY: the Docker socket gives root-equivalent control of the host. Never push this image publicly.
+  agent:
+    build:
+      context: ..                  # repository root, so p1, p2 and p3 are all copied in
+      dockerfile: p1/agent/Dockerfile
+    image: iow-agent
+    container_name: iow-agent
+    restart: unless-stopped
+    ports:
+      - "${IOW_PORT:-4242}:8080"   # dashboard on the host; override with IOW_PORT=xxxx make up
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock   # watch and restart sibling containers
+      - target-src:/target                          # read-write access to the target's repo
+    environment:
+      OLLAMA_URL: http://ollama:11434
+    depends_on:
+      target-init:
+        condition: service_completed_successfully
+      ollama:
+        condition: service_started
 
   # Local LLM runtime. No remote LLM is ever called (subject: remote call = 0).
   ollama:

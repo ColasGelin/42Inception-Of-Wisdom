@@ -11,7 +11,7 @@ help: ## List the targets
 
 up: ## Build and start everything (agent, ollama, target)
 	$(COMPOSE) up -d --build
-	@echo "Dashboard: http://localhost:8080   Target: http://localhost:8000"
+	@echo "Dashboard: http://localhost:$${IOW_PORT:-4242}   Target: http://localhost:$${TARGET_PORT:-8000}"
 
 down: ## Stop everything (keeps volumes: model, code, index)
 	$(COMPOSE) down

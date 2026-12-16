@@ -1,0 +1,152 @@
+from iow.config import DEFAULTS
+from iow.observer.detector import Detector, signature_from_exception
+
+IMPORT_TRACEBACK = [
+    "Traceback (most recent call last):",
+    '  File "/app/main.py", line 3, in <module>',
+    "    import requests",
+    "ModuleNotFoundError: No module named 'requests'",
+]
+
+
+class FakeClock:
+    def __init__(self):
+        self.now = 1_000_000.0
+
+    def __call__(self):
+        return self.now
+
+    def advance(self, seconds):
+        self.now += seconds
+
+
+def make_detector():
+    events, clock = [], FakeClock()
+    det = Detector(DEFAULTS["observer"], publish=events.append, clock=clock)
+    return det, events, clock
+
+
+def crash_once(det, clock):
+    for line in IMPORT_TRACEBACK:
+        det.on_log_line(line)
+    clock.advance(0.1)
+    det.on_exit(1)
+    clock.advance(1)
+    det.on_start()
+
+
+# --- signatures -----------------------------------------------------------
+
+def test_signature_uses_the_quoted_name():
+    assert signature_from_exception("ModuleNotFoundError", "No module named 'requests'") == "ModuleNotFoundError:requests"
+    assert signature_from_exception("KeyError", "'DATABASE_URL'") == "KeyError:DATABASE_URL"
+
+
+def test_signature_falls_back_to_the_file_then_the_message():
+    assert signature_from_exception("SyntaxError", "invalid syntax", last_file="/app/items.py") == "SyntaxError:items.py"
+    assert signature_from_exception("RuntimeError", "boom 42 times") == "RuntimeError:boom # times"
+
+
+# --- the bad-start timeline from the grilling ------------------------------
+
+def test_one_planted_bug_gives_exactly_four_events_with_one_signature():
+    det, events, clock = make_detector()
+    det.on_start()  # first start, not a restart
+
+    for _ in range(3):  # crash, restart, crash, restart, crash, restart
+        crash_once(det, clock)
+    det.on_http("/healthz", status=None, error="refused")
+    det.on_http("/", status=None, error="refused")
+    det.on_http("/healthz", status=None, error="refused")
+
+    assert [e.kind for e in events] == ["log_pattern", "exit", "restart_loop", "http"]
+    assert {e.signature for e in events} == {"ModuleNotFoundError:requests"}
+    assert all(e.level == "crash" for e in events)
+
+
+def test_every_event_carries_the_log_excerpt_and_exit_code():
+    det, events, clock = make_detector()
+    crash_once(det, clock)
+
+    exit_event = next(e for e in events if e.kind == "exit")
+    assert exit_event.exit_code == 1
+    assert exit_event.log_excerpt[-1] == "ModuleNotFoundError: No module named 'requests'"
+
+
+def test_same_bug_reports_again_after_the_dedup_window():
+    det, events, clock = make_detector()
+    crash_once(det, clock)
+    clock.advance(DEFAULTS["observer"]["dedup_window_s"] + 1)
+    crash_once(det, clock)
+
+    assert [e.kind for e in events] == ["log_pattern", "exit", "log_pattern", "exit"]
+
+
+def test_a_different_bug_is_a_new_problem():
+    det, events, clock = make_detector()
+    crash_once(det, clock)
+    det.on_log_line("KeyError: 'DATABASE_URL'")
+
+    assert events[-1].signature == "KeyError:DATABASE_URL"
+    assert len(events) == 3
+
+
+# --- fallbacks and levels --------------------------------------------------
+
+def test_exit_without_any_error_line_gets_a_fallback_signature():
+    det, events, _ = make_detector()
+    det.on_exit(137)
+
+    assert events[0].signature == "exit:137"
+
+
+def test_clean_exit_is_not_a_crash():
+    det, events, _ = make_detector()
+    det.on_exit(0)
+
+    assert events == []
+
+
+def test_http_5xx_and_timeout_are_crashes():
+    det, events, _ = make_detector()
+    det.on_http("/healthz", status=503, error=None)
+    det.on_http("/", status=None, error="timeout")
+
+    assert [(e.level, e.signature) for e in events] == [
+        ("crash", "http:503:/healthz"),
+        ("crash", "http:timeout:/"),
+    ]
+
+
+def test_404_is_a_suggestion_with_the_long_window():
+    det, events, clock = make_detector()
+    det.on_http("/api/items", status=404, error=None)
+    clock.advance(DEFAULTS["observer"]["dedup_window_s"] + 1)  # past the crash window...
+    det.on_http("/api/items", status=404, error=None)           # ...but inside the suggestion window
+
+    assert len(events) == 1
+    assert events[0].level == "suggestion"
+    assert events[0].signature == "http:404:/api/items"
+
+
+def test_2xx_is_silent():
+    det, events, _ = make_detector()
+    det.on_http("/healthz", status=200, error=None)
+
+    assert events == []
+
+
+def test_a_non_matching_log_line_is_silent():
+    det, events, _ = make_detector()
+    det.on_log_line('INFO: 172.22.0.2 - "GET /healthz HTTP/1.1" 200 OK')
+
+    assert events == []
+
+
+def test_two_restarts_are_not_a_loop_yet():
+    det, events, clock = make_detector()
+    det.on_start()
+    crash_once(det, clock)
+    crash_once(det, clock)
+
+    assert "restart_loop" not in [e.kind for e in events]

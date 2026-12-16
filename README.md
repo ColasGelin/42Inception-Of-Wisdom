@@ -10,8 +10,8 @@ make help    # list every target
 make down    # stop
 ```
 
-- Dashboard: http://localhost:8080
-- Target service: http://localhost:8000
+- Dashboard: http://localhost:4242 (change with `IOW_PORT=xxxx make up`)
+- Target service: http://localhost:8000 (change with `TARGET_PORT=xxxx make up`)
 
 ## Layout
 
