@@ -6,7 +6,8 @@ observer:                      # P1
   base_url: http://target:8000 # how the agent reaches the target inside the compose network
   probe_urls: [/, /healthz, /api/items]
   probe_interval_s: 3          # seconds between two rounds of HTTP probes
-  probe_timeout_s: 2           # no answer after this = timeout = crash
+  probe_timeout_s: 2           # no answer after this = timeout
+  http_failure_threshold: 2    # refused/timeout/5xx count as a crash only after this many in a row
   error_patterns:              # a log line matching one of these regexes = crash
     - Traceback
     - "\\w+Error:"

@@ -1,8 +1,8 @@
 # Build context = repository root (see docker-compose.yml), so p1, p2 and p3 all go in one image.
 FROM python:3.12-slim
 
-# git: P3 commits and rolls back in the target repo. setpriv (util-linux): drops root in entrypoint.sh.
-RUN apt-get update && apt-get install -y --no-install-recommends git util-linux \
+# git: P3 commits and rolls back. setpriv (util-linux): drops root in entrypoint.sh. nano: make config.
+RUN apt-get update && apt-get install -y --no-install-recommends git util-linux nano \
     && rm -rf /var/lib/apt/lists/*
 
 COPY p1/agent/requirements.txt /tmp/requirements.txt
@@ -17,7 +17,7 @@ RUN useradd --uid 1000 --create-home iow \
 COPY --chown=iow:iow p1 /app/p1
 COPY --chown=iow:iow p2 /app/p2
 COPY --chown=iow:iow p3 /app/p3
-RUN chmod +x /app/p1/agent/entrypoint.sh
+RUN chmod +x /app/p1/agent/entrypoint.sh /app/p1/agent/edit_config.sh
 
 # "import iow" finds p1/agent/iow; "import p2" / "import p3" find the mates' packages.
 ENV PYTHONPATH=/app/p1/agent:/app \

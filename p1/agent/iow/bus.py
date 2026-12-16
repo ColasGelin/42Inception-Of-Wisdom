@@ -41,5 +41,8 @@ class EventBus:
         return list(self._history)
 
 
-# The one bus of the agent process. P1 publishes; dashboard, P2 and P3 subscribe.
+# The one event bus of the agent process. P1 publishes; dashboard, P2 and P3 subscribe.
 bus = EventBus()
+
+# Live log lines of the target, for the dashboard. History = the last 500 lines.
+log_bus = EventBus(history_size=500)

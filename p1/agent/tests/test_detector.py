@@ -107,15 +107,34 @@ def test_clean_exit_is_not_a_crash():
     assert events == []
 
 
-def test_http_5xx_and_timeout_are_crashes():
+def test_http_5xx_and_timeout_are_crashes_after_two_in_a_row():
     det, events, _ = make_detector()
-    det.on_http("/healthz", status=503, error=None)
-    det.on_http("/", status=None, error="timeout")
+    for _ in range(2):
+        det.on_http("/healthz", status=503, error=None)
+        det.on_http("/", status=None, error="timeout")
 
     assert [(e.level, e.signature) for e in events] == [
         ("crash", "http:503:/healthz"),
-        ("crash", "http:timeout:/"),
+        ("crash", "http:timeout"),
     ]
+
+
+def test_one_refused_probe_while_booting_is_not_a_crash():
+    det, events, _ = make_detector()
+    det.on_http("/healthz", status=None, error="refused")
+    det.on_http("/healthz", status=200, error=None)   # booted: the counter resets
+    det.on_http("/healthz", status=None, error="refused")
+
+    assert events == []
+
+
+def test_refused_on_every_url_is_one_event():
+    det, events, _ = make_detector()
+    for _ in range(2):
+        for path in ("/", "/healthz", "/api/items"):
+            det.on_http(path, status=None, error="refused")
+
+    assert [e.signature for e in events] == ["http:refused"]
 
 
 def test_404_is_a_suggestion_with_the_long_window():
@@ -141,6 +160,20 @@ def test_a_non_matching_log_line_is_silent():
     det.on_log_line('INFO: 172.22.0.2 - "GET /healthz HTTP/1.1" 200 OK')
 
     assert events == []
+
+
+def test_restart_counts_even_when_the_exit_event_comes_after_the_start():
+    det, events, clock = make_detector()
+    det.on_start()
+    for _ in range(3):
+        for line in IMPORT_TRACEBACK:
+            det.on_log_line(line)
+        det.on_die(1)          # Docker "die", handled at once
+        det.on_start()         # Docker restarts within the 1 s exit delay...
+        det.on_exit(1)         # ...so the delayed exit event lands after the start
+        clock.advance(1)
+
+    assert "restart_loop" in [e.kind for e in events]
 
 
 def test_two_restarts_are_not_a_loop_yet():

@@ -51,10 +51,17 @@ class Detector:
         self.restarts: deque[float] = deque()                # start times that followed a crash
         self.last_error: Optional[tuple[str, float]] = None  # (signature, when) of the latest error in the logs
         self.last_exit_code: Optional[int] = None
+        self.http_failures: dict[str, int] = {}              # path -> failed probes in a row
         self._died = False
         self._in_traceback = False
         self._traceback_file: Optional[str] = None
         self.crashes_seen = 0
+
+    def reconfigure(self) -> None:
+        """Apply a live config reload: cfg is already updated in place; rebuild what was derived from it."""
+        self.patterns = [re.compile(p) for p in self.cfg["error_patterns"]]
+        if self.ring.maxlen != self.cfg["log_buffer_lines"]:
+            self.ring = deque(self.ring, maxlen=self.cfg["log_buffer_lines"])
 
     # --- inputs --------------------------------------------------------------
 
@@ -99,20 +106,36 @@ class Detector:
             self._emit("crash", "restart_loop", self._current_signature(f"exit:{self.last_exit_code}"),
                        f"{len(self.restarts)} restarts in {window}s", exit_code=self.last_exit_code)
 
-    def on_exit(self, exit_code: int) -> None:
+    def on_die(self, exit_code: int) -> None:
+        """Called at once when Docker reports the death, so the next start counts as a restart.
+
+        The exit EVENT comes later (on_exit, delayed by the watcher) to let the traceback arrive first.
+        """
         self.last_exit_code = exit_code
+        if exit_code != 0:
+            self._died = True
+
+    def on_exit(self, exit_code: int) -> None:
+        self.on_die(exit_code)
         if exit_code == 0:
             return                                         # a clean stop is not a crash
-        self._died = True
         self._emit("crash", "exit", self._current_signature(f"exit:{exit_code}"),
                    f"container exited with code {exit_code}", exit_code=exit_code)
 
     def on_http(self, path: str, status: Optional[int], error: Optional[str]) -> None:
         if error or (status is not None and status >= 500):
+            # One failed probe can be a target still booting: wait for N in a row on this URL.
+            self.http_failures[path] = self.http_failures.get(path, 0) + 1
+            if self.http_failures[path] < self.cfg["http_failure_threshold"]:
+                return
+            # refused / timeout concern the whole server, so the fallback has no path; a 5xx is per URL.
+            fallback = f"http:{error}" if error else f"http:{status}:{path}"
             reason = error or str(status)
-            self._emit("crash", "http", self._current_signature(f"http:{reason}:{path}"),
+            self._emit("crash", "http", self._current_signature(fallback),
                        f"GET {path} -> {reason}", http_status=status, url=path)
-        elif status is not None and 400 <= status < 500:
+            return
+        self.http_failures[path] = 0
+        if status is not None and 400 <= status < 500:
             self._emit("suggestion", "http", f"http:{status}:{path}",
                        f"GET {path} -> {status}", http_status=status, url=path)
 

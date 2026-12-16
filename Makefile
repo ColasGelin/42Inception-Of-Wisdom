@@ -26,26 +26,32 @@ test: ## Run the agent's unit tests inside Docker
 	$(COMPOSE) run --rm --no-deps --build agent python -m pytest -q tests
 
 shell: ## Open a shell in the agent (the target code is in /target)
-	$(COMPOSE) exec agent sh
+	$(COMPOSE) exec -u iow agent sh
+
+config: ## Edit iow.config.yml (in the code volume); the agent applies it live
+	$(COMPOSE) exec -it -u iow agent /app/p1/agent/edit_config.sh
 
 reset: ## Throw away the target code (and auto-heal commits), re-seed clean code
-	$(COMPOSE) rm -sf target target-init
+	$(COMPOSE) rm -sf agent target target-init
 	docker volume rm -f iow_target-src
-	$(COMPOSE) up -d target
+	$(COMPOSE) up -d
 
 bug-import: ## Plant a bug: missing import (crash)
-	$(COMPOSE) exec agent /app/p1/target/bugs/plant.sh import
+	$(COMPOSE) exec -u iow agent /app/p1/target/bugs/plant.sh import
 
 bug-env: ## Plant a bug: required environment variable missing (crash)
-	$(COMPOSE) exec agent /app/p1/target/bugs/plant.sh env
+	$(COMPOSE) exec -u iow agent /app/p1/target/bugs/plant.sh env
 
 bug-syntax: ## Plant a bug: syntax error (crash)
-	$(COMPOSE) exec agent /app/p1/target/bugs/plant.sh syntax
+	$(COMPOSE) exec -u iow agent /app/p1/target/bugs/plant.sh syntax
 
 bug-route: ## Plant a gap: remove a route, so it returns 404 (suggestion only)
-	$(COMPOSE) exec agent /app/p1/target/bugs/plant.sh route
+	$(COMPOSE) exec -u iow agent /app/p1/target/bugs/plant.sh route
+
+unbug: ## Put the original target code back (as a new commit) and restart it
+	$(COMPOSE) exec -u iow agent /app/p1/target/bugs/plant.sh clean
 
 fclean: ## Remove everything, including the downloaded model and volumes
 	$(COMPOSE) down -v --rmi local
 
-.PHONY: help up down logs ps test shell reset bug-import bug-env bug-syntax bug-route fclean
+.PHONY: help up down logs ps test shell config reset bug-import bug-env bug-syntax bug-route unbug fclean

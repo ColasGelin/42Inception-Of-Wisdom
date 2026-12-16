@@ -20,6 +20,8 @@ if [ "$(id -u)" = "0" ]; then
     else
         echo "entrypoint: $SOCK not mounted; the Observer will report docker as disconnected" >&2
     fi
+    # setpriv changes the user but not the environment: HOME must follow, or git reads /root.
+    export HOME=/home/iow USER=iow
     exec setpriv --reuid=iow --regid=iow --init-groups "$@"
 fi
 
