@@ -1,0 +1,25 @@
+# Inception-of-Wisdom configuration. Lives at the target project root (subject V.3).
+# Every timing value is here so a reviewer can change it without touching the source.
+
+observer:                      # P1
+  container: iow-target        # name of the container to watch
+  base_url: http://target:8000 # how the agent reaches the target inside the compose network
+  probe_urls: [/, /healthz, /api/items]
+  probe_interval_s: 3          # seconds between two rounds of HTTP probes
+  probe_timeout_s: 2           # no answer after this = timeout = crash
+  error_patterns:              # a log line matching one of these regexes = crash
+    - Traceback
+    - "\\w+Error:"
+    - "\\w+Exception:"
+  restart_loop:
+    count: 3                   # this many restarts...
+    window_s: 60               # ...within this many seconds = restart loop
+  dedup_window_s: 60           # same kind + signature is reported once per window
+  suggestion_window_s: 600     # same, for 4xx suggestions (longer)
+  log_buffer_lines: 500        # ring buffer size kept in memory
+  log_excerpt_lines: 30        # lines attached to each event
+
+analyst: {}                    # P2: filled by teammates
+
+loop: {}                       # P3: filled by teammates
+                               # (grace_period_s, cooldown_s, max_per_hour, hard_cap, kill_switch)

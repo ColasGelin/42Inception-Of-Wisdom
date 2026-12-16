@@ -1,0 +1,25 @@
+# Never commit model weights, embedding models or a populated ChromaDB (subject, chapter VII).
+# They live in Docker named volumes (ollama-models, target-src); these patterns catch local copies.
+*.gguf
+*.safetensors
+*.bin
+*.onnx
+models/
+ollama/
+chroma/
+chroma_db/
+*.sqlite3
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/
+
+# Local env and editor files
+.env
+.env.*
+.DS_Store
+.vscode/
+.idea/

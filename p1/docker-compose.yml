@@ -1,0 +1,53 @@
+# One "make up" (docker compose up) brings up the whole system.
+# Project name is set by the Makefile (-p iow), so volumes are iow_target-src and iow_ollama-models.
+
+services:
+
+  # Fills the code volume with the clean target code + git repo, once, then exits.
+  target-init:
+    build: ./target
+    image: iow-target
+    command: ["seed.sh"]
+    volumes:
+      - target-src:/src
+    restart: "no"
+
+  # The demo service the agent watches and heals. Its code comes from the volume.
+  target:
+    image: iow-target
+    container_name: iow-target
+    restart: on-failure          # a crash on start becomes a restart loop the Observer can see
+    ports:
+      - "8000:8000"
+    volumes:
+      - target-src:/app
+    depends_on:
+      target-init:
+        condition: service_completed_successfully
+
+  # Local LLM runtime. No remote LLM is ever called (subject: remote call = 0).
+  ollama:
+    image: ollama/ollama:0.5.4
+    container_name: iow-ollama
+    volumes:
+      - ollama-models:/root/.ollama  # model weights live here, never in the repo
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  # One-shot: downloads the model the first time only (an already pulled model takes ~1 s).
+  ollama-pull:
+    image: ollama/ollama:0.5.4
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+    entrypoint: ["ollama", "pull", "qwen2.5-coder:3b"]
+    depends_on:
+      ollama:
+        condition: service_healthy
+    restart: "no"
+
+volumes:
+  target-src: {}                 # target code + its git history (never on the host, never committed)
+  ollama-models: {}              # ~2 GB model, kept across restarts, removed only by make fclean
