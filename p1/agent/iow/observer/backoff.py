@@ -1,6 +1,12 @@
 """Exponential backoff: wait 1, 2, 4, 8 ... up to 30 s between retries, back to 1 s after a success."""
 
 
+def short_error(exc: Exception, limit: int = 120) -> str:
+    """One readable line for the logs: retries happen often, full Docker errors drown everything."""
+    text = str(exc).splitlines()[0] if str(exc) else ""
+    return f"{type(exc).__name__}: {text[:limit]}"
+
+
 class Backoff:
     def __init__(self, start: float = 1.0, maximum: float = 30.0):
         self.start = start

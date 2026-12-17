@@ -64,7 +64,7 @@ services:
     image: ollama/ollama:0.5.4
     environment:
       OLLAMA_HOST: http://ollama:11434
-    entrypoint: ["ollama", "pull", "qwen2.5-coder:3b"]
+    entrypoint: ["ollama", "pull", "qwen2.5-coder:1.5b"]
     depends_on:
       ollama:
         condition: service_healthy
@@ -72,4 +72,4 @@ services:
 
 volumes:
   target-src: {}                 # target code + its git history (never on the host, never committed)
-  ollama-models: {}              # ~2 GB model, kept across restarts, removed only by make fclean
+  ollama-models: {}              # ~1 GB model, kept across restarts, removed only by make fclean

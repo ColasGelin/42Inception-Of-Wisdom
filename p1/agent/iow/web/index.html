@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Inception-of-Wisdom</title>
+<style>
+/* ---------- Tokens (ui-craft base; CLIENT lines set from the brief) ---------- */
+:root {
+  color-scheme: dark;
+  --brand-50:  #E6F4F7;   /* CLIENT: muted cyan, not a status colour */
+  --brand-300: #6CC3D5;   /* CLIENT: primary in dark mode */
+  --brand-500: #0E7490;   /* CLIENT */
+  --brand-600: #0B5D73;   /* CLIENT */
+  --font-body: system-ui, -apple-system, "Segoe UI", sans-serif;   /* CLIENT: offline, no web fonts */
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --radius-sm: 3px;  --radius-md: 4px;  --radius-full: 9999px;      /* CLIENT: sharp, tool-like */
+  --density: 0.875;                                                 /* CLIENT: dense data tool */
+
+  --gray-50:#F7F8FA; --gray-300:#C3C9D1; --gray-400:#9AA3AE; --gray-500:#6B7480;
+  --gray-600:#4F5763; --gray-700:#39404A; --gray-800:#252A31; --gray-900:#16191E; --gray-950:#0E1013;
+
+  --color-bg: var(--gray-950);
+  --color-surface: var(--gray-900);
+  --color-surface-sunken: #0A0C0F;
+  --color-border: var(--gray-800);
+  --color-border-strong: var(--gray-700);
+  --color-text: var(--gray-50);
+  --color-text-muted: var(--gray-400);
+  --color-text-disabled: var(--gray-600);
+  --color-primary: var(--brand-300);
+  --color-primary-hover: var(--brand-50);
+  --color-primary-subtle: rgb(108 195 213 / 0.12);
+  --color-on-primary: var(--gray-950);
+  --color-focus: var(--brand-300);
+  --color-success: #4CC38A;  --color-success-subtle: rgb(76 195 138 / 0.14);
+  --color-warning: #F0A848;  --color-warning-subtle: rgb(240 168 72 / 0.14);
+  --color-danger:  #F97066;  --color-danger-subtle:  rgb(249 112 102 / 0.14);
+
+  --space-1: calc(4px * var(--density));  --space-2: calc(8px * var(--density));
+  --space-3: calc(12px * var(--density)); --space-4: calc(16px * var(--density));
+  --space-6: calc(24px * var(--density)); --space-8: calc(32px * var(--density));
+
+  --text-xs: 0.75rem; --text-sm: 0.875rem; --text-base: 1rem; --text-2xl: 1.5rem;
+  --weight-regular: 400; --weight-semibold: 600;
+  --duration-fast: 120ms; --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --content-max: 90rem; --text-max: 65ch;
+}
+:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: 0.01ms !important; } }
+
+/* ---------- Base ---------- */
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--color-bg); color: var(--color-text);
+       font: var(--weight-regular) var(--text-sm)/1.5 var(--font-body); }
+.mono { font-family: var(--font-mono); }
+.muted { color: var(--color-text-muted); }
+h2 { font-size: var(--text-xs); font-weight: var(--weight-semibold); letter-spacing: .08em;
+     text-transform: uppercase; color: var(--color-text-muted); margin: 0 0 var(--space-3); }
+main { max-width: var(--content-max); margin: 0 auto; padding: var(--space-6) var(--space-6) var(--space-8); }
+button { font: inherit; color: inherit; cursor: pointer; }
+
+/* ---------- Header ---------- */
+header { display: flex; align-items: center; gap: var(--space-4); flex-wrap: wrap;
+         padding: var(--space-3) var(--space-6); border-bottom: 1px solid var(--color-border);
+         background: var(--color-surface); position: sticky; top: 0; z-index: 20; }
+header .title { font-weight: var(--weight-semibold); font-size: var(--text-base); margin-right: auto; }
+header .title span { color: var(--color-primary); }
+.chip { display: inline-flex; align-items: center; gap: var(--space-2); padding: 2px var(--space-3);
+        border: 1px solid var(--color-border-strong); border-radius: var(--radius-full);
+        font-size: var(--text-xs); white-space: nowrap; }
+.chip b { font-weight: var(--weight-semibold); }
+
+/* State: shape + word + colour, never colour alone */
+.dot { width: 9px; height: 9px; display: inline-block; flex: none; }
+.s-ok    .dot { background: var(--color-success); border-radius: 50%; }
+.s-warn  .dot { border: 2px solid var(--color-warning); border-radius: 50%; border-right-color: transparent; }
+.s-bad   .dot { background: var(--color-danger); }
+.s-unknown .dot { border: 2px solid var(--color-text-disabled); border-radius: 50%; }
+.s-ok { color: var(--color-success); } .s-warn { color: var(--color-warning); }
+.s-bad { color: var(--color-danger); } .s-unknown { color: var(--color-text-muted); }
+
+/* ---------- Tabs ---------- */
+nav[role=tablist] { display: flex; gap: var(--space-1); padding: 0 var(--space-6);
+                    border-bottom: 1px solid var(--color-border); background: var(--color-surface); overflow-x: auto; }
+[role=tab] { background: none; border: 0; border-bottom: 2px solid transparent; padding: var(--space-3) var(--space-3);
+             color: var(--color-text-muted); white-space: nowrap; }
+[role=tab]:hover { color: var(--color-text); }
+[role=tab][aria-selected=true] { color: var(--color-text); border-bottom-color: var(--color-primary); }
+[role=tab] .count { margin-left: var(--space-1); font-size: var(--text-xs); color: var(--color-text-muted); }
+[role=tab] .later { font-size: var(--text-xs); color: var(--color-text-disabled); margin-left: var(--space-1); }
+
+/* ---------- Banner (lost connection) ---------- */
+.banner { display: none; padding: var(--space-2) var(--space-6); background: var(--color-warning-subtle);
+          color: var(--color-warning); border-bottom: 1px solid var(--color-border); }
+.banner.show { display: block; }
+
+/* ---------- Health strip ---------- */
+.health { display: grid; grid-template-columns: minmax(12rem, 1.4fr) repeat(3, minmax(7rem, 1fr)) minmax(14rem, 2fr);
+          border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface);
+          margin-bottom: var(--space-8); }
+.health > div { padding: var(--space-3) var(--space-4); border-right: 1px solid var(--color-border); min-width: 0; }
+.health > div:last-child { border-right: 0; }
+.health .label { font-size: var(--text-xs); color: var(--color-text-muted); }
+.health .value { font-size: var(--text-2xl); font-weight: var(--weight-semibold); font-variant-numeric: tabular-nums; }
+.health .state .value { display: flex; align-items: center; gap: var(--space-2); }
+.health .state .dot { width: 12px; height: 12px; }
+.probes { list-style: none; margin: var(--space-1) 0 0; padding: 0; font-size: var(--text-xs); }
+.probes li { display: flex; gap: var(--space-2); align-items: center; }
+.probes .path { flex: 1; overflow: hidden; text-overflow: ellipsis; }
+
+/* ---------- Observer layout ---------- */
+.cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-8); }
+@media (max-width: 900px) {
+  .cols { grid-template-columns: 1fr; }
+  .health { grid-template-columns: 1fr 1fr; } .health > div { border-bottom: 1px solid var(--color-border); }
+}
+.section-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); }
+.section-head .actions { display: flex; gap: var(--space-2); }
+
+/* ---------- Event list ---------- */
+.events { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--color-border); }
+.event { border-bottom: 1px solid var(--color-border); }
+.event > button { all: unset; display: grid; grid-template-columns: 7.5rem minmax(0, 1fr) auto; gap: var(--space-3);
+                  align-items: baseline; width: 100%; padding: var(--space-2) var(--space-2); cursor: pointer; box-sizing: border-box; }
+.event > button:hover { background: var(--color-surface); }
+.event > button:focus-visible { outline: 2px solid var(--color-focus); outline-offset: -2px; }
+.kind { font-family: var(--font-mono); font-size: var(--text-xs); padding: 1px var(--space-2); border-radius: var(--radius-sm);
+        justify-self: start; border: 1px solid; }
+.kind.crash { color: var(--color-danger); border-color: var(--color-danger); background: var(--color-danger-subtle); }
+.kind.suggestion { color: var(--color-warning); border-color: var(--color-warning); background: var(--color-warning-subtle); }
+.sig { font-family: var(--font-mono); overflow-wrap: anywhere; }
+.detail { display: block; color: var(--color-text-muted); font-size: var(--text-xs); overflow-wrap: anywhere; }
+.time { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--color-text-muted); font-variant-numeric: tabular-nums; }
+.excerpt { margin: 0 var(--space-2) var(--space-3); }
+
+/* ---------- Logs ---------- */
+pre.log { margin: 0; height: 30rem; overflow: auto; padding: var(--space-3); background: var(--color-surface-sunken);
+          border: 1px solid var(--color-border); border-radius: var(--radius-md);
+          font: var(--text-xs)/1.55 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+pre.log .err { color: var(--color-danger); }
+.excerpt pre.log { height: auto; max-height: 16rem; }
+
+/* ---------- Empty / buttons ---------- */
+.empty { padding: var(--space-6) var(--space-2); color: var(--color-text-muted); max-width: var(--text-max); }
+.empty b { color: var(--color-text); font-weight: var(--weight-semibold); }
+.btn { border: 1px solid var(--color-border-strong); background: var(--color-surface); border-radius: var(--radius-md);
+       padding: var(--space-2) var(--space-4); transition: border-color var(--duration-fast) var(--ease-standard); }
+.btn:hover { border-color: var(--color-text-muted); }
+.btn.ghost { border-color: transparent; background: none; color: var(--color-text-muted); padding: var(--space-1) var(--space-2); }
+.btn.ghost:hover { color: var(--color-text); }
+.btn.primary { background: var(--color-primary); border-color: var(--color-primary); color: var(--color-on-primary); font-weight: var(--weight-semibold); }
+.btn.primary:hover { background: var(--color-primary-hover); border-color: var(--color-primary-hover); }
+.btn:disabled { opacity: .5; cursor: progress; }
+
+/* ---------- Demo ---------- */
+.demo { display: grid; grid-template-columns: minmax(0, 28rem) minmax(0, 1fr); gap: var(--space-8); }
+@media (max-width: 900px) { .demo { grid-template-columns: 1fr; } }
+.bugs { list-style: none; margin: 0 0 var(--space-6); padding: 0; border-top: 1px solid var(--color-border); }
+.bugs li { display: flex; justify-content: space-between; align-items: center; gap: var(--space-4);
+           padding: var(--space-3) 0; border-bottom: 1px solid var(--color-border); }
+.bugs .what { display: block; color: var(--color-text-muted); font-size: var(--text-xs); }
+.placeholder { max-width: var(--text-max); }
+.placeholder code { font-family: var(--font-mono); color: var(--color-primary); }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="title">Inception-of-<span>Wisdom</span> agent</div>
+  <span class="chip mono" title="Container watched by the Observer">target <b id="h-target">…</b></span>
+  <span class="chip s-unknown" id="h-state"><span class="dot"></span><b>connecting</b></span>
+  <span class="chip s-unknown" id="h-docker"><span class="dot"></span>docker <b>…</b></span>
+</header>
+
+<nav role="tablist" aria-label="Agent views">
+  <button role="tab" id="tab-observer" aria-controls="panel-observer" aria-selected="true">Observer</button>
+  <button role="tab" id="tab-suggestions" aria-controls="panel-suggestions" aria-selected="false" tabindex="-1">Suggestions<span class="count" id="sugg-count"></span></button>
+  <button role="tab" id="tab-demo" aria-controls="panel-demo" aria-selected="false" tabindex="-1">Demo</button>
+  <!-- P2: Analyst tab. Replace the panel content below. -->
+  <button role="tab" id="tab-analyst" aria-controls="panel-analyst" aria-selected="false" tabindex="-1">Analyst<span class="later">P2</span></button>
+  <!-- P3: Wisdom Loop tab. Replace the panel content below. -->
+  <button role="tab" id="tab-loop" aria-controls="panel-loop" aria-selected="false" tabindex="-1">Wisdom Loop<span class="later">P3</span></button>
+</nav>
+
+<div class="banner" id="banner" role="status">Lost the connection to the agent. Retrying…</div>
+
+<main>
+
+  <!-- ===================== Observer ===================== -->
+  <section role="tabpanel" id="panel-observer" aria-labelledby="tab-observer">
+    <h2>Target health</h2>
+    <div class="health" aria-live="polite">
+      <div class="state"><div class="label">State</div><div class="value s-unknown" id="m-state"><span class="dot"></span><span>…</span></div></div>
+      <div><div class="label">Exit code</div><div class="value mono" id="m-exit">–</div></div>
+      <div><div class="label">Restarts</div><div class="value" id="m-restarts">–</div></div>
+      <div><div class="label">Crashes seen</div><div class="value" id="m-crashes">–</div></div>
+      <div><div class="label">HTTP checks</div><ul class="probes mono" id="m-probes"><li class="muted">waiting for the first probe…</li></ul></div>
+    </div>
+
+    <div class="cols">
+      <div>
+        <div class="section-head">
+          <h2>Crash events <span class="muted" id="crash-count"></span></h2>
+          <div class="actions"><button class="btn ghost" id="clear-events">Clear list</button></div>
+        </div>
+        <ul class="events" id="crash-list"></ul>
+        <p class="empty" id="crash-empty"><b>No crash seen.</b> Plant a bug in the Demo tab, or run <span class="mono">make bug-import</span>, to see one appear here.</p>
+      </div>
+      <div>
+        <div class="section-head">
+          <h2>Live logs</h2>
+          <div class="actions">
+            <button class="btn ghost" id="follow" aria-pressed="true">Following</button>
+            <button class="btn ghost" id="clear-logs">Clear</button>
+          </div>
+        </div>
+        <pre class="log" id="logs" tabindex="0" aria-label="Live logs of the target">Loading logs…</pre>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== Suggestions ===================== -->
+  <section role="tabpanel" id="panel-suggestions" aria-labelledby="tab-suggestions" hidden>
+    <h2>Suggestions</h2>
+    <p class="muted placeholder">A 4xx answer on a probed URL is a gap for a human, not an outage. The agent shows it here and never patches it.</p>
+    <ul class="events" id="sugg-list"></ul>
+    <p class="empty" id="sugg-empty"><b>No suggestion.</b> Run <span class="mono">make bug-route</span> to remove <span class="mono">/api/items</span> and see one.</p>
+  </section>
+
+  <!-- ===================== Demo ===================== -->
+  <section role="tabpanel" id="panel-demo" aria-labelledby="tab-demo" hidden>
+    <div class="demo">
+      <div>
+        <h2>Plant a bug in the target</h2>
+        <ul class="bugs">
+          <li><span>Missing import<span class="what">adds <span class="mono">import requests</span> to main.py · crash</span></span><button class="btn" data-bug="import">Plant</button></li>
+          <li><span>Missing environment variable<span class="what">reads <span class="mono">DATABASE_URL</span> in settings.py · crash</span></span><button class="btn" data-bug="env">Plant</button></li>
+          <li><span>Syntax error<span class="what">breaks a function in items.py · crash</span></span><button class="btn" data-bug="syntax">Plant</button></li>
+          <li><span>Removed route<span class="what"><span class="mono">/api/items</span> answers 404 · suggestion</span></span><button class="btn" data-bug="route">Plant</button></li>
+        </ul>
+        <button class="btn primary" data-bug="clean">Restore the original code</button>
+        <p class="muted">Each action is a commit in the target's repository, then a restart.</p>
+      </div>
+      <div>
+        <h2>Last action</h2>
+        <pre class="log" id="demo-out" style="height:auto;min-height:8rem">No action yet.</pre>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== P2 / P3 placeholders ===================== -->
+  <section role="tabpanel" id="panel-analyst" aria-labelledby="tab-analyst" hidden>
+    <h2>Analyst</h2>
+    <p class="placeholder muted">Built in P2: retrieval over the ChromaDB index and a diagnosis for each crash event. Subscribe to events with <code>bus.subscribe()</code>; see <code>p1/CONTRACT.md</code>.</p>
+  </section>
+  <section role="tabpanel" id="panel-loop" aria-labelledby="tab-loop" hidden>
+    <h2>Wisdom Loop</h2>
+    <p class="placeholder muted">Built in P3: patch, commit, restart, verify, roll back. Read timing values from <code>config.current["loop"]</code>; see <code>p1/CONTRACT.md</code>.</p>
+  </section>
+
+</main>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const MAX_LOG_LINES = 500;          // same ring-buffer idea as the agent: the oldest line falls off
+const MAX_EVENTS = 200;
+
+/* ---------- Tabs (click + arrow keys) ---------- */
+const tabs = [...document.querySelectorAll("[role=tab]")];
+function selectTab(tab) {
+  tabs.forEach((t) => {
+    const on = t === tab;
+    t.setAttribute("aria-selected", on);
+    t.tabIndex = on ? 0 : -1;
+    $(t.getAttribute("aria-controls")).hidden = !on;
+  });
+  try { localStorage.setItem("iow-tab", tab.id); } catch (_) {}
+}
+tabs.forEach((t, i) => {
+  t.addEventListener("click", () => selectTab(t));
+  t.addEventListener("keydown", (e) => {
+    const step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+    if (step) { const n = tabs[(i + step + tabs.length) % tabs.length]; selectTab(n); n.focus(); }
+  });
+});
+try { const saved = $(localStorage.getItem("iow-tab")); if (saved) selectTab(saved); } catch (_) {}
+
+/* ---------- Helpers ---------- */
+const STATE_CLASS = { running: "s-ok", restarting: "s-warn", exited: "s-bad", dead: "s-bad", missing: "s-bad" };
+function setState(el, cls, text) {
+  el.className = el.className.replace(/\bs-\w+\b/g, "").trim() + " " + cls;
+  el.querySelector("b, span:last-child").textContent = text;
+}
+const clock = (ts) => new Date(ts * 1000).toLocaleTimeString([], { hour12: false });
+
+/* ---------- Status: polled every 2 s ---------- */
+async function refreshStatus() {
+  try {
+    const s = await (await fetch("/api/status")).json();
+    $("h-target").textContent = s.name;
+    const cls = STATE_CLASS[s.state] || "s-unknown";
+    setState($("h-state"), cls, s.state);
+    setState($("m-state"), cls, s.state);
+    setState($("h-docker"), s.docker_connected ? "s-ok" : "s-bad", s.docker_connected ? "connected" : "disconnected");
+    $("m-exit").textContent = s.exit_code ?? "–";
+    $("m-restarts").textContent = s.restart_count;
+    $("m-crashes").textContent = s.crashes_seen;
+    const probes = Object.entries(s.http || {});
+    if (probes.length) {
+      $("m-probes").replaceChildren(...probes.map(([path, p]) => {
+        const li = document.createElement("li");
+        const ok = p.status && p.status < 400, warn = p.status >= 400 && p.status < 500;
+        li.className = ok ? "s-ok" : warn ? "s-warn" : "s-bad";
+        li.innerHTML = '<span class="dot"></span><span class="path"></span><span></span>';
+        li.children[1].textContent = path;
+        li.children[2].textContent = p.error || `${p.status} · ${p.ms} ms`;
+        return li;
+      }));
+    }
+    $("banner").classList.remove("show");
+  } catch (_) {
+    $("banner").classList.add("show");
+  }
+}
+refreshStatus();
+setInterval(refreshStatus, 2000);
+
+/* ---------- Events (SSE: history first, then live) ---------- */
+const lists = {
+  crash: { list: $("crash-list"), empty: $("crash-empty"), n: 0 },
+  suggestion: { list: $("sugg-list"), empty: $("sugg-empty"), n: 0 },
+};
+function renderEvent(e) {
+  const li = document.createElement("li");
+  li.className = "event";
+  li.innerHTML = `<button aria-expanded="false"><span class="kind"></span><span><span class="sig"></span><span class="detail"></span></span><span class="time"></span></button>
+                  <div class="excerpt" hidden><pre class="log"></pre></div>`;
+  const kind = li.querySelector(".kind");
+  kind.textContent = e.kind;
+  kind.classList.add(e.level);
+  li.querySelector(".sig").textContent = e.signature;
+  li.querySelector(".detail").textContent = e.detail;
+  li.querySelector(".time").textContent = clock(e.ts);
+  li.querySelector(".excerpt pre").textContent = (e.log_excerpt || []).join("\n") || "(no log lines yet)";
+  const btn = li.querySelector("button"), box = li.querySelector(".excerpt");
+  btn.title = "Show the log lines attached to this event";
+  btn.addEventListener("click", () => {
+    box.hidden = !box.hidden;
+    btn.setAttribute("aria-expanded", !box.hidden);
+    const pre = box.querySelector("pre");
+    pre.scrollTop = pre.scrollHeight;          // the real error is the LAST line of a traceback
+  });
+  return li;
+}
+function addEvent(e) {
+  const target = lists[e.level];
+  if (!target) return;
+  target.list.prepend(renderEvent(e));                       // newest first
+  while (target.list.children.length > MAX_EVENTS) target.list.lastChild.remove();
+  target.n += 1;
+  target.empty.hidden = true;
+  $("crash-count").textContent = lists.crash.n ? `(${lists.crash.n})` : "";
+  $("sugg-count").textContent = lists.suggestion.n ? lists.suggestion.n : "";
+}
+$("clear-events").addEventListener("click", () => {
+  lists.crash.list.replaceChildren(); lists.crash.n = 0;
+  lists.crash.empty.hidden = false; $("crash-count").textContent = "";
+});
+const events = new EventSource("/api/events");
+events.addEventListener("event", (m) => addEvent(JSON.parse(m.data)));
+events.onerror = () => $("banner").classList.add("show");      // EventSource retries by itself
+events.onopen = () => $("banner").classList.remove("show");
+
+/* ---------- Logs (last 300 lines, then live) ---------- */
+const logBox = $("logs");
+let follow = true;
+const ERR = /Traceback|Error:|Exception:/;
+function appendLog(line) {
+  const span = document.createElement("span");
+  if (ERR.test(line)) span.className = "err";
+  span.textContent = line + "\n";
+  logBox.append(span);
+  while (logBox.childNodes.length > MAX_LOG_LINES) logBox.firstChild.remove();
+  if (follow) logBox.scrollTop = logBox.scrollHeight;
+}
+fetch("/api/logs?n=300").then((r) => r.json()).then(({ lines }) => {
+  logBox.textContent = lines.length ? "" : "No log line yet.\n";
+  lines.forEach(appendLog);
+  const live = new EventSource("/api/logs/stream");
+  live.addEventListener("log", (m) => {
+    if (logBox.textContent === "No log line yet.\n") logBox.textContent = "";
+    appendLog(JSON.parse(m.data));
+  });
+}).catch(() => { logBox.textContent = "Could not load the logs. Is the agent running?"; });
+$("follow").addEventListener("click", (e) => {
+  follow = !follow;
+  e.currentTarget.setAttribute("aria-pressed", follow);
+  e.currentTarget.textContent = follow ? "Following" : "Paused";
+  if (follow) logBox.scrollTop = logBox.scrollHeight;
+});
+$("clear-logs").addEventListener("click", () => { logBox.textContent = ""; });
+
+/* ---------- Demo ---------- */
+document.querySelectorAll("[data-bug]").forEach((btn) => btn.addEventListener("click", async () => {
+  const all = document.querySelectorAll("[data-bug]");
+  all.forEach((b) => (b.disabled = true));
+  $("demo-out").textContent = `Running ${btn.dataset.bug}…`;
+  try {
+    const r = await (await fetch(`/api/demo/${btn.dataset.bug}`, { method: "POST" })).json();
+    $("demo-out").textContent = r.output.join("\n") + (r.ok ? "\n\nDone. Watch the Observer tab." : "\n\nFailed.");
+  } catch (err) {
+    $("demo-out").textContent = `Could not reach the agent: ${err}. Try again.`;
+  } finally {
+    all.forEach((b) => (b.disabled = false));
+  }
+}));
+</script>
+</body>
+</html>

@@ -7,11 +7,12 @@ Docker timestamps (timestamps=True) let it skip lines it already read after re-a
 
 import asyncio
 import logging
+from datetime import datetime, timezone
 
 import docker
 from docker.errors import NotFound
 
-from iow.observer.backoff import Backoff
+from iow.observer.backoff import Backoff, short_error
 
 log = logging.getLogger("iow.observer.logs")
 
@@ -23,6 +24,9 @@ class LogWatcher:
         self.log_bus = log_bus            # live lines for the dashboard
         self.backoff = Backoff()
         self.last_ts = ""                 # Docker timestamp of the last line read
+        # Lines older than this are shown in the dashboard but never analysed: a container keeps
+        # its logs across restarts, so the first attach would replay old, already-fixed tracebacks.
+        self.watch_from = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
         self.loop: asyncio.AbstractEventLoop | None = None
 
     async def run(self) -> None:
@@ -36,7 +40,7 @@ class LogWatcher:
                 await asyncio.sleep(2)                  # target removed: wait for it to come back
             except Exception as exc:                    # Docker down
                 delay = self.backoff.next()
-                log.warning("logs: %s, retrying in %.0fs", exc, delay)
+                log.warning("logs: %s, retrying in %.0fs", short_error(exc), delay)
                 await asyncio.sleep(delay)
 
     # --- runs in the helper thread --------------------------------------------
@@ -60,10 +64,11 @@ class LogWatcher:
         if ts <= self.last_ts:
             return                                      # already read before re-attaching
         self.last_ts = ts
-        self.loop.call_soon_threadsafe(self._on_line, text)
+        self.loop.call_soon_threadsafe(self._on_line, text, ts >= self.watch_from)
 
     # --- runs on the event loop ------------------------------------------------
 
-    def _on_line(self, text: str) -> None:
+    def _on_line(self, text: str, analyse: bool) -> None:
         self.log_bus.publish(text)
-        self.detector.on_log_line(text)
+        if analyse:
+            self.detector.on_log_line(text)

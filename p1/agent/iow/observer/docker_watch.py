@@ -11,7 +11,7 @@ import logging
 import docker
 from docker.errors import NotFound
 
-from iow.observer.backoff import Backoff
+from iow.observer.backoff import Backoff, short_error
 
 log = logging.getLogger("iow.observer.docker")
 
@@ -35,7 +35,7 @@ class DockerWatcher:
                 await asyncio.to_thread(self._watch)           # blocks in the helper thread
                 log.warning("docker: event stream ended")
             except Exception as exc:                            # daemon down, socket gone, ...
-                log.warning("docker: %s", exc)
+                log.warning("docker: %s", short_error(exc))
             self.state.docker_connected = False
             delay = self.backoff.next()
             log.info("docker: reconnecting in %.0fs", delay)

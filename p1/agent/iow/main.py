@@ -8,7 +8,10 @@ import asyncio
 import logging
 from contextlib import asynccontextmanager
 
+from pathlib import Path
+
 from fastapi import FastAPI
+from fastapi.responses import FileResponse
 
 from iow import config
 from iow.bus import bus, log_bus
@@ -51,6 +54,14 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Inception-of-Wisdom agent", lifespan=lifespan)
 app.include_router(observer_routes.router)
+
+
+WEB_DIR = Path(__file__).parent / "web"
+
+
+@app.get("/", include_in_schema=False)
+def dashboard():
+    return FileResponse(WEB_DIR / "index.html")
 
 
 @app.get("/api/ping")
