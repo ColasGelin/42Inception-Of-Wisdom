@@ -17,6 +17,14 @@ from iow.observer.backoff import Backoff, short_error
 log = logging.getLogger("iow.observer.logs")
 
 
+def docker_time(ts: str) -> float | None:
+    """Docker's log timestamp as unix time. It has 9 decimals, Python reads at most 6."""
+    try:
+        return datetime.fromisoformat(ts.rstrip("Z")[:26] + "+00:00").timestamp()
+    except ValueError:
+        return None
+
+
 class LogWatcher:
     def __init__(self, cfg: dict, detector, log_bus):
         self.name = cfg["container"]
@@ -64,11 +72,11 @@ class LogWatcher:
         if ts <= self.last_ts:
             return                                      # already read before re-attaching
         self.last_ts = ts
-        self.loop.call_soon_threadsafe(self._on_line, text, ts >= self.watch_from)
+        self.loop.call_soon_threadsafe(self._on_line, text, docker_time(ts), ts >= self.watch_from)
 
     # --- runs on the event loop ------------------------------------------------
 
-    def _on_line(self, text: str, analyse: bool) -> None:
+    def _on_line(self, text: str, at: float | None, analyse: bool) -> None:
         self.log_bus.publish(text)
         if analyse:
-            self.detector.on_log_line(text)
+            self.detector.on_log_line(text, at)

@@ -7,6 +7,8 @@ The watchers call it from the event loop:
     on_start() / on_exit(code)        container lifecycle, from Docker events
     on_http(path, status, error)      one HTTP probe result
 
+P3 calls heal_restart() just before it restarts the target: see its docstring.
+
 Two ideas (see grilling.md):
     kind       = HOW the problem showed up  (exit, log_pattern, restart_loop, http)
     signature  = WHAT the problem is        (ModuleNotFoundError:requests)
@@ -56,6 +58,8 @@ class Detector:
         self._in_traceback = False
         self._traceback_file: Optional[str] = None
         self.crashes_seen = 0
+        self._heal_called: Optional[float] = None            # when P3 announced a restart, until it happens
+        self._ignore_before = 0.0                            # logs and exits older than this are the old code's
 
     def reconfigure(self) -> None:
         """Apply a live config reload: cfg is already updated in place; rebuild what was derived from it."""
@@ -63,11 +67,39 @@ class Detector:
         if self.ring.maxlen != self.cfg["log_buffer_lines"]:
             self.ring = deque(self.ring, maxlen=self.cfg["log_buffer_lines"])
 
-    # --- inputs --------------------------------------------------------------
+    # --- called by P3 --------------------------------------------------------
 
-    def on_log_line(self, line: str) -> None:
+    def heal_restart(self) -> None:
+        """P3 calls this just before it restarts the target to test a patch.
+
+        Until the target starts again, nothing is reported: the code being replaced may still crash.
+        At the start, the detector forgets every past crash. So any crash event P3 receives after
+        that comes from the NEW code, even if it is the same bug as before (dedup would hide it).
+        If no start arrives within heal_restart_timeout_s, normal reporting resumes.
+        """
+        self._heal_called = self.clock()
+
+    def _waiting_for_heal(self) -> bool:
+        return (self._heal_called is not None
+                and self.clock() - self._heal_called < self.cfg["heal_restart_timeout_s"])
+
+    def _forget_crashes(self, started_at: float) -> None:
+        self._heal_called = None
+        self._ignore_before = started_at
+        # Suggestions are kept: a 404 is not what P3 is healing, no need to show it again.
+        self.last_seen = {key: ts for key, ts in self.last_seen.items() if key[0] == "suggestion"}
+        self.restarts.clear()
+        self.last_error = self.last_exit_code = None
+        self._died = self._in_traceback = False
+
+    # --- inputs --------------------------------------------------------------
+    # `at` is Docker's own time for the line or the event: both can reach us late.
+
+    def on_log_line(self, line: str, at: Optional[float] = None) -> None:
         line = line.rstrip("\n")
         self.ring.append(line)
+        if at is not None and at < self._ignore_before:
+            return                                         # written by the code P3 just replaced
         text = line.strip()
 
         if text.startswith(TRACEBACK_START):
@@ -93,7 +125,12 @@ class Detector:
             sig = "log:" + re.sub(r"\d+", "#", text)[:60]
         self._report_log(sig, text)
 
-    def on_start(self) -> None:
+    def on_start(self, at: Optional[float] = None) -> None:
+        at = self.clock() if at is None else at
+        self.http_failures.clear()                         # the target is booting: count failed probes from zero
+        if self._waiting_for_heal() and at >= self._heal_called:
+            self._forget_crashes(at)
+            return
         if not self._died:
             return                                         # a first start is not a restart
         self._died = False
@@ -115,7 +152,9 @@ class Detector:
         if exit_code != 0:
             self._died = True
 
-    def on_exit(self, exit_code: int) -> None:
+    def on_exit(self, exit_code: int, at: Optional[float] = None) -> None:
+        if at is not None and at < self._ignore_before:
+            return                                         # the old code's death, reported after the heal restart
         self.on_die(exit_code)
         if exit_code == 0:
             return                                         # a clean stop is not a crash
@@ -152,6 +191,8 @@ class Detector:
         return fallback
 
     def _emit(self, level: str, kind: str, signature: str, detail: str, **extra) -> Optional[Event]:
+        if self._waiting_for_heal():
+            return None                                    # the old code is about to be replaced
         now = self.clock()
         window = self.cfg["suggestion_window_s"] if level == "suggestion" else self.cfg["dedup_window_s"]
         key = (level, kind, signature)

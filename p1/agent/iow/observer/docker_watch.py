@@ -7,6 +7,7 @@ event loop with loop.call_soon_threadsafe(...), the only thread-safe door into t
 
 import asyncio
 import logging
+import time
 
 import docker
 from docker.errors import NotFound
@@ -54,12 +55,13 @@ class DockerWatcher:
         events = client.events(decode=True, filters={"type": "container", "container": self.name})
         for ev in events:                                       # waits here until Docker sends something
             action = ev.get("Action", "")
+            at = ev["timeNano"] / 1e9 if "timeNano" in ev else time.time()   # when it happened, for Docker
             if action == "start":
-                self._to_loop(self.detector.on_start)
+                self._to_loop(self.detector.on_start, at)
             elif action == "die":
                 code = int(ev.get("Actor", {}).get("Attributes", {}).get("exitCode", -1))
                 self._to_loop(self.detector.on_die, code)          # now: restart counting stays right
-                self._to_loop(self.loop.call_later, EXIT_DELAY_S, self.detector.on_exit, code)  # later: real signature
+                self._to_loop(self.loop.call_later, EXIT_DELAY_S, self.detector.on_exit, code, at)  # later: real signature
             if action in ("start", "die", "restart", "stop", "destroy", "create", "kill"):
                 self._snapshot(client)
 

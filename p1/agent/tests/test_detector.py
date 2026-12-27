@@ -183,3 +183,99 @@ def test_two_restarts_are_not_a_loop_yet():
     crash_once(det, clock)
 
     assert "restart_loop" not in [e.kind for e in events]
+
+
+# --- P3 heals: heal_restart() ----------------------------------------------
+
+def crash_with_500(det):
+    for line in IMPORT_TRACEBACK[:2] + ["ValueError: bad price"]:
+        det.on_log_line(line)
+    for _ in range(2):
+        det.on_http("/", status=500, error=None)
+
+
+def test_a_failed_heal_is_reported_even_inside_the_dedup_window():
+    det, events, clock = make_detector()
+    crash_with_500(det)
+    before = [(e.kind, e.signature) for e in events]
+
+    clock.advance(20)                 # well inside the 60 s dedup window
+    det.heal_restart()
+    det.on_die(0)
+    det.on_start()
+    crash_with_500(det)               # the patch did not work: same bug again
+
+    assert [(e.kind, e.signature) for e in events] == before * 2
+
+
+def test_a_good_heal_is_silent_while_the_target_boots():
+    det, events, clock = make_detector()
+    for _ in range(30):               # down for 90 s while the LLM writes the patch
+        det.on_http("/", status=None, error="refused")
+        clock.advance(3)
+    events.clear()
+
+    det.heal_restart()
+    det.on_start()
+    det.on_http("/", status=None, error="refused")   # still booting
+    det.on_http("/", status=200, error=None)
+
+    assert events == []
+
+
+def test_any_start_resets_the_failed_probe_count():
+    det, events, clock = make_detector()
+    det.on_http("/", status=None, error="refused")
+    det.on_start()                    # not a heal, e.g. make unbug
+    det.on_http("/", status=None, error="refused")
+
+    assert events == []
+
+
+def test_late_news_about_the_old_code_is_ignored_after_a_heal():
+    det, events, clock = make_detector()
+    old = clock()
+    det.on_die(1)
+    clock.advance(0.2)
+    det.heal_restart()
+    det.on_log_line("ValueError: still the old code")          # before the start: ignored
+    clock.advance(0.5)
+    det.on_start(at=clock())
+    for line in IMPORT_TRACEBACK:                              # written before, delivered after
+        det.on_log_line(line, at=old)
+    det.on_exit(1, at=old)
+
+    assert events == []
+
+    det.on_log_line("ValueError: new code", at=clock() + 0.1)  # the new code is watched normally
+    assert [e.signature for e in events] == ["ValueError:new code"]
+
+
+def test_a_start_from_before_the_heal_does_not_end_the_wait():
+    det, events, clock = make_detector()
+    before = clock()
+    clock.advance(0.1)
+    det.heal_restart()
+    det.on_start(at=before)           # Docker's own restart of the old code, delivered late
+    det.on_exit(1)
+
+    assert events == []
+
+
+def test_reporting_resumes_if_the_heal_restart_never_happens():
+    det, events, clock = make_detector()
+    det.heal_restart()
+    clock.advance(DEFAULTS["observer"]["heal_restart_timeout_s"])
+    det.on_exit(1)
+
+    assert [e.signature for e in events] == ["exit:1"]
+
+
+def test_a_heal_does_not_repeat_suggestions():
+    det, events, clock = make_detector()
+    det.on_http("/api/items", status=404, error=None)
+    det.heal_restart()
+    det.on_start()
+    det.on_http("/api/items", status=404, error=None)
+
+    assert len(events) == 1

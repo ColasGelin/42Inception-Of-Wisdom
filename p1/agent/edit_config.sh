@@ -7,6 +7,14 @@ set -eu
 cd /target
 ${EDITOR:-nano} iow.config.yml
 
+# Same check as the agent's: a wrong value is refused here instead of being committed.
+if ! python3 -c 'import sys; from iow import config
+try: config.load_strict("iow.config.yml")
+except Exception as exc: sys.exit(f"config: rejected: {exc}")'; then
+    echo "config: not committed, the agent keeps its previous values; run make config again to fix it" >&2
+    exit 1
+fi
+
 if git diff --quiet -- iow.config.yml; then
     echo "config: no change"
 else

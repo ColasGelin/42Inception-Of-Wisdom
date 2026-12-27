@@ -23,8 +23,13 @@ class HttpProber:
         # Values are read from cfg on every round, so a live config reload applies at once.
         async with httpx.AsyncClient() as client:
             while True:
-                for path in list(self.cfg["probe_urls"]):
-                    await self._probe(client, path)
+                try:
+                    for path in list(self.cfg["probe_urls"]):
+                        await self._probe(client, path)
+                except Exception as exc:
+                    # Our own problem (e.g. an unusable base_url), not a crash of the target:
+                    # say it and try again next round. Without this, probing would stop for good.
+                    log.error("http: probe round failed (%s: %s)", type(exc).__name__, exc)
                 await asyncio.sleep(self.cfg["probe_interval_s"])
 
     async def _probe(self, client: httpx.AsyncClient, path: str) -> None:

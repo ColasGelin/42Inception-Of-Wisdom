@@ -17,6 +17,7 @@ observer:                      # P1
     window_s: 60               # ...within this many seconds = restart loop
   dedup_window_s: 60           # same kind + signature is reported once per window
   suggestion_window_s: 600     # same, for 4xx suggestions (longer)
+  heal_restart_timeout_s: 30   # P3 announced a restart: stay quiet until it happens, at most this long
   log_buffer_lines: 500        # ring buffer size kept in memory
   log_excerpt_lines: 30        # lines attached to each event
 
