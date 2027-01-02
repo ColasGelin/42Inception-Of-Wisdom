@@ -47,7 +47,7 @@
   --content-max: 90rem; --text-max: 65ch;
 }
 :focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
-@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: 0.01ms !important; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: 0.01ms !important; animation: none !important; } }
 
 /* ---------- Base ---------- */
 * { box-sizing: border-box; }
@@ -71,10 +71,12 @@ header .title span { color: var(--color-primary); }
         font-size: var(--text-xs); white-space: nowrap; }
 .chip b { font-weight: var(--weight-semibold); }
 
+@keyframes spin { to { transform: rotate(360deg); } }
 /* State: shape + word + colour, never colour alone */
 .dot { width: 9px; height: 9px; display: inline-block; flex: none; }
 .s-ok    .dot { background: var(--color-success); border-radius: 50%; }
 .s-warn  .dot { border: 2px solid var(--color-warning); border-radius: 50%; border-right-color: transparent; }
+.s-spin  .dot { animation: spin 1s linear infinite; }   /* restarting only: a 4xx probe is s-warn but stays still */
 .s-bad   .dot { background: var(--color-danger); }
 .s-unknown .dot { border: 2px solid var(--color-text-disabled); border-radius: 50%; }
 .s-ok { color: var(--color-success); } .s-warn { color: var(--color-warning); }
@@ -289,7 +291,7 @@ tabs.forEach((t, i) => {
 try { const saved = $(localStorage.getItem("iow-tab")); if (saved) selectTab(saved); } catch (_) {}
 
 /* ---------- Helpers ---------- */
-const STATE_CLASS = { running: "s-ok", restarting: "s-warn", exited: "s-bad", dead: "s-bad", missing: "s-bad" };
+const STATE_CLASS = { running: "s-ok", restarting: "s-warn s-spin", exited: "s-bad", dead: "s-bad", missing: "s-bad" };
 function setState(el, cls, text) {
   el.className = el.className.replace(/\bs-\w+\b/g, "").trim() + " " + cls;
   el.querySelector("b, span:last-child").textContent = text;
